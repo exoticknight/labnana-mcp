@@ -81,11 +81,10 @@ test("真实 API：get_subscription 返回订阅与积分数据", { skip: !hasKe
   console.error(`[e2e] 订阅：paidStatus=${data.paidStatus} 总积分=${data.totalAvailableCredits} 免费额度键=${Object.keys(data.freeUsages ?? {}).length}`);
 });
 
-test("真实 API：estimate_credits 预估不扣积分", { skip: !hasKey && "未配置 LABNANA_API_KEY（.env）" }, async () => {
+test("真实 API：estimate_credits 省略 model 仍能预估默认模型", { skip: !hasKey && "未配置 LABNANA_API_KEY（.env）" }, async () => {
   const res = await request("tools/call", {
     name: "estimate_credits",
     arguments: {
-      model: "gemini-3-pro-image",
       prompt: "a red fox in the snow",
       imageConfig: { imageSize: "1K", aspectRatio: "1:1" },
     },
@@ -94,6 +93,7 @@ test("真实 API：estimate_credits 预估不扣积分", { skip: !hasKey && "未
   assert.ok(res.result, "应返回 result");
   assert.equal(res.result?.isError, undefined, `调用失败：${JSON.stringify(res.result)}`);
   const data = JSON.parse(res.result.content[0].text);
+  assert.equal(data.model, "gemini-3-pro-image");
   assert.equal(typeof data.credits, "number");
   assert.equal(typeof data.canGenerate, "boolean");
   console.error(`[e2e] 预估：credits=${data.credits} canGenerate=${data.canGenerate}`);
@@ -102,6 +102,8 @@ test("真实 API：estimate_credits 预估不扣积分", { skip: !hasKey && "未
 for (const [model, aspectRatio] of [
   ["gpt-image-2.5-flare", "4:5"],
   ["gpt-image-2.5-sunburst", "5:4"],
+  ["gpt-image-2.6", "4:5"],
+  ["seedream-5-5", "8:1"],
 ]) {
   test(`真实 API：estimate_credits 接受 ${model}（不扣积分）`, { skip: !hasKey && "未配置 LABNANA_API_KEY（.env）" }, async () => {
     const res = await request("tools/call", {

@@ -10,7 +10,7 @@
 
 这是一个面向 [Labnana OpenAPI](https://labnana.com/docs/openapi/guide) 的 [MCP](https://modelcontextprotocol.io) 服务器，可让 Claude、Claude Code 及其他 MCP 客户端通过 Labnana 生成和编辑图片。
 
-当前 OpenAPI 模型（产品名与 `model` 参数的对应关系）：
+MCP 支持的模型（产品名与 `model` 参数的对应关系）：
 
 | 产品名 | `model` | 提供商 | 分辨率 | 适合场景 |
 | --- | --- | --- | --- | --- |
@@ -19,9 +19,11 @@
 | GPT-Image-2 | `gpt-image-2` | OpenAI | 1K / 2K / 4K | 严格按说明生成、版式控制、插画 |
 | GPT-Image-2.5 Flare | `gpt-image-2.5-flare` | OpenAI | 1K / 2K / 4K | 更快出图 |
 | GPT-Image-2.5 Sunburst | `gpt-image-2.5-sunburst` | OpenAI | 1K / 2K / 4K | 细节更密集的图片 |
+| GPT-Image-2.6 | `gpt-image-2.6` | OpenAI | 1K / 2K / 4K | 10 种宽高比、最多 4 张参考图 |
 | Wan2.7 Image Pro | `wan2.7-image-pro` | Alibaba | 1K / 2K / 4K¹ | 写实与海报风格 |
 | Wan2.7 Image | `wan2.7-image` | Alibaba | 1K / 2K | 较低成本的日常生成 |
 | Seedream 5.0 Pro | `seedream-5-0-pro` | ByteDance | 1K / 2K | 坐标驱动的区域级编辑、中文指令 |
+| Seedream 5.5 | `seedream-5-5` | ByteDance | 1K / 2K | 14 种宽高比、最多 10 张参考图 |
 
 ¹ `wan2.7-image-pro` 仅文生图支持 4K；带参考图时最高 2K。OpenAPI 文档已列出 GPT-Image-2.5 Flare 和 Sunburst；模型页说明支持 1K / 2K / 4K 和 10 种宽高比，接入指南的模型列表尚未同步。两个变体最多支持 4 张参考图，价格相同；生成前请用 `estimate_credits` 查询当前价格。
 
@@ -213,11 +215,11 @@ claude mcp add labnana -- node C:/path/to/labnana-mcp/dist/index.js
 
 ## 参数
 
-- `model`（默认：`gemini-3-pro-image`）：`gemini-3-pro-image`、`gemini-3.1-flash-image`、`gpt-image-2`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`wan2.7-image-pro`、`wan2.7-image` 或 `seedream-5-0-pro`。提供商由模型自动推导，无需指定。GPT-Image-2.5 生成前可先用 `estimate_credits` 确认尺寸和积分。
-- `imageConfig.imageSize`：`1K`、`2K` 或 `4K`。`wan2.7-image` 与 `seedream-5-0-pro` 不支持 4K；`wan2.7-image-pro` 带参考图时也不支持 4K。
-- `imageConfig.aspectRatio`：`1:1`、`2:3`、`3:2`、`3:4`、`4:3`、`4:5`、`5:4`、`9:16`、`16:9`、`21:9`、`1:4`、`4:1`、`1:8` 或 `8:1`。GPT-Image-2 可以不传此字段，由服务端自动选择；GPT-Image-2.5 支持从 `1:1` 到 `21:9` 的 10 种比例；Wan2.7 仅支持 `1:1`、`16:9`、`9:16`、`4:3` 和 `3:4`。
-- `referenceImages`：OpenAPI 限制为 Gemini 最多 14 张、GPT-Image-2 / GPT-Image-2.5 最多 4 张、Wan2.7 最多 9 张、Seedream 最多 10 张；这与网页生成器的上传数量限制不是同一口径。
-- Seedream 精准编辑：把源图放入 `referenceImages`，在 `prompt` 中用以左上角为原点的绝对坐标描述修改区域和目标内容。OpenAPI 没有独立的 `mask` 或 `region` 参数。
+- `model`（默认：`gemini-3-pro-image`）：`gemini-3-pro-image`、`gemini-3.1-flash-image`、`gpt-image-2`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.6`、`wan2.7-image-pro`、`wan2.7-image`、`seedream-5-0-pro` 或 `seedream-5-5`。提供商由模型自动推导，无需指定；省略模型时，MCP 会向 Labnana 显式发送默认值。
+- `imageConfig.imageSize`：`1K`、`2K` 或 `4K`。`wan2.7-image` 和两个 Seedream 模型只支持 1K / 2K；`wan2.7-image-pro` 带参考图时也不支持 4K。
+- `imageConfig.aspectRatio`：`1:1`、`2:3`、`3:2`、`3:4`、`4:3`、`4:5`、`5:4`、`9:16`、`16:9`、`21:9`、`1:4`、`4:1`、`1:8` 或 `8:1`。GPT-Image-2 可以不传此字段，由服务端自动选择；GPT-Image-2.5 和 2.6 支持从 `1:1` 到 `21:9` 的 10 种比例；Seedream 5.5 支持上述 14 种比例；Wan2.7 仅支持 `1:1`、`16:9`、`9:16`、`4:3` 和 `3:4`。
+- `referenceImages`：OpenAPI 限制为 Gemini 最多 14 张、GPT-Image 系列最多 4 张、Wan2.7 最多 9 张、Seedream 最多 10 张；这与网页生成器的上传数量限制不是同一口径。
+- Seedream 5.0 Pro 精准编辑：把源图放入 `referenceImages`，在 `prompt` 中用以左上角为原点的绝对坐标描述修改区域和目标内容。OpenAPI 没有独立的 `mask` 或 `region` 参数。
 - `outputMode`（仅 `generate_image`）：`hybrid`（默认，保存原图并内联有界预览）、`file`（只保存原图和返回元数据）或 `inline`（不保存到 `saveDir`；始终返回有界预览，仅当上游没有原图 URL 时才把原图保存到默认恢复目录）。
 - `saveDir` / `timeoutSeconds`（仅 `generate_image`）：`hybrid`/`file` 模式的保存目录，以及异步（4K）生成的最长等待秒数。
 
@@ -228,9 +230,11 @@ claude mcp add labnana -- node C:/path/to/labnana-mcp/dist/index.js
 | `gemini-3-pro-image` | 15 | 15 | 30 |
 | `gemini-3.1-flash-image` | 10 | 10 | 20 |
 | `gpt-image-2` | 4 | 6 | 10 |
+| `gpt-image-2.6` | 4 | 6 | 10 |
 | `wan2.7-image-pro` | 6 | 8 | 12（仅文生图） |
 | `wan2.7-image` | 4 | 6 | 不支持 |
 | `seedream-5-0-pro` | 6 | 15 | 不支持 |
+| `seedream-5-5` | 6 | 15 | 不支持 |
 
 GPT-Image-2.5 Flare 和 Sunburst 的价格相同，但接入指南尚未列出各尺寸的积分数。请对目标模型与 `imageConfig` 调用 `estimate_credits`，以确认当前积分消耗和支持的配置。
 
@@ -259,7 +263,7 @@ npm test
 
 如需在完全不调用 Labnana、不消耗积分的情况下检查真实单文件 MCP App，可运行 `npm run test:ui`，再打开 `http://127.0.0.1:4173/test/mcp-app-host.html`。本地 host 会通过官方 AppBridge 发送一张动态生成的 640×360 PNG，用于目视检查图片、状态与元数据。
 
-如需额外验证真实 API，可在仓库根目录 `.env` 中配置 `LABNANA_API_KEY`，然后运行 `npm run test:real`。它会查询订阅并估价 GPT-Image-2.5 两个变体，不生成图片、不消耗积分；未配置密钥时测试会跳过。
+如需验证真实 API，在仓库根目录 `.env` 中配置 `LABNANA_API_KEY`，然后运行 `npm run test:real`。测试会查询订阅，并验证省略模型、GPT-Image-2.5 两个变体、GPT-Image-2.6 和 Seedream 5.5 的积分预估，不生成图片、不消耗积分。未配置密钥时跳过。
 
 如需验证实际出图，先运行 `npm run build`，再运行 `node test/e2e-generate.mjs`；此操作会消耗积分。可通过 `LABNANA_TEST_MODEL`、`LABNANA_TEST_IMAGE_SIZE`、`LABNANA_TEST_ASPECT_RATIO`、`LABNANA_TEST_PROMPT` 和 `LABNANA_OUTPUT_DIR` 指定模型、生成参数与保存目录。原图默认保存在 `labnana-images/`，该目录已加入 Git 忽略。
 

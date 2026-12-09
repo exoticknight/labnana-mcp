@@ -385,7 +385,6 @@ test("tools/list 返回全部 5 个工具", async () => {
     );
   }
   const generateTool = res.result.tools.find((item) => item.name === "generate_image");
-  assert.match(generateTool.description, /GPT-Image-2 \/ 2\.5/);
   assert.deepEqual(
     Object.keys(generateTool.inputSchema.properties ?? {}).sort(),
     ["imageConfig", "model", "outputMode", "prompt", "referenceImages", "saveDir", "timeoutSeconds"],
@@ -400,6 +399,12 @@ test("tools/list 返回全部 5 个工具", async () => {
     "estimate_credits 也必须发布完整输入结构",
   );
   assert.equal(estimateTool.inputSchema.properties.imageConfig.type, "object");
+  for (const { inputSchema } of [generateTool, estimateTool]) {
+    assert.deepEqual(inputSchema.required, ["prompt"]);
+    for (const model of ["gpt-image-2.6", "seedream-5-5"]) {
+      assert.ok(inputSchema.properties.model.enum.includes(model));
+    }
+  }
 });
 
 test("图片结果工具发布可由 DSH MCP Apps host 读取的单文件 UI", async () => {
@@ -542,7 +547,7 @@ test("generate_image 主保存目录失败时转存恢复目录并返回有界�
   assert.deepEqual(readFileSync(envelope.images[0].filePath), mockImageBytes);
 });
 
-test("generate_image 不传 model 时不发送 model 字段，provider 默认 google", async () => {
+test("generate_image 不传 model 时向上游显式发送默认模型", async () => {
   const res = await request("tools/call", {
     name: "generate_image",
     arguments: { prompt: "default model", outputMode: "inline" },
@@ -551,7 +556,7 @@ test("generate_image 不传 model 时不发送 model 字段，provider 默认 go
   const req = received.find(
     (r) => r.path === "/openapi/v1/images/generation" && r.body.prompt === "default model",
   );
-  assert.equal(req.body.model, undefined, "未传 model 时不应发送");
+  assert.equal(req.body.model, "gemini-3-pro-image");
   assert.equal(req.body.provider, "google");
 });
 
@@ -578,7 +583,7 @@ test("estimate_credits 正确传参并自动推导 provider", async () => {
   assert.equal(payload.credits, 15);
   const req = received.find((r) => r.path === "/openapi/v1/images/generation/estimate-credits");
   assert.equal(req.body.imageConfig.imageSize, "1K");
-  assert.equal(req.body.model, undefined, "未传 model 时不应发送");
+  assert.equal(req.body.model, "gemini-3-pro-image");
   assert.equal(req.body.provider, "google");
 });
 
@@ -792,15 +797,16 @@ test("非法 model 枚举被拒绝", async () => {
   assert.equal(res.result.isError, true);
 });
 
-test("GPT Image 2.5 variants pass estimate requests through OpenAI with four references", async () => {
-  const referenceImages = Array.from({ length: 4 }, (_, index) => ({
-    inlineData: { data: `image-${index}`, mimeType: "image/png" },
-  }));
-
-  for (const [model, aspectRatio] of [
-    ["gpt-image-2.5-flare", "4:5"],
-    ["gpt-image-2.5-sunburst", "5:4"],
+test("estimate_credits 按模型发送提供商、尺寸、比例和参考图", async () => {
+  for (const [model, provider, imageSize, aspectRatio, referenceCount] of [
+    ["gpt-image-2.5-flare", "openai", "4K", "4:5", 4],
+    ["gpt-image-2.5-sunburst", "openai", "4K", "5:4", 4],
+    ["gpt-image-2.6", "openai", "4K", "5:4", 4],
+    ["seedream-5-5", "bytedance", "2K", "8:1", 10],
   ]) {
+    const referenceImages = Array.from({ length: referenceCount }, (_, index) => ({
+      inlineData: { data: `image-${index}`, mimeType: "image/png" },
+    }));
     const prompt = `estimate ${model}`;
     const res = await request("tools/call", {
       name: "estimate_credits",
@@ -808,7 +814,7 @@ test("GPT Image 2.5 variants pass estimate requests through OpenAI with four ref
         model,
         prompt,
         referenceImages,
-        imageConfig: { imageSize: "4K", aspectRatio },
+        imageConfig: { imageSize, aspectRatio },
       },
     });
     assert.equal(res.result.isError, undefined, res.result.content?.[0]?.text);
@@ -817,11 +823,11 @@ test("GPT Image 2.5 variants pass estimate requests through OpenAI with four ref
       (record) => record.path === "/openapi/v1/images/generation/estimate-credits" && record.body.prompt === prompt,
     );
     assert.deepEqual(req.body, {
-      provider: "openai",
+      provider,
       model,
       prompt,
       referenceImages,
-      imageConfig: { imageSize: "4K", aspectRatio },
+      imageConfig: { imageSize, aspectRatio },
     });
   }
 });
@@ -847,6 +853,16 @@ test("模型级参考图、尺寸和宽高比限制在本地拒绝", async () =>
       imageConfig: { aspectRatio: "1:8" },
     },
     {
+      model: "gpt-image-2.6",
+      prompt: "too many 2.6 references",
+      referenceImages,
+    },
+    {
+      model: "gpt-image-2.6",
+      prompt: "unsupported 2.6 ratio",
+      imageConfig: { aspectRatio: "8:1" },
+    },
+    {
       model: "wan2.7-image",
       prompt: "unsupported ratio",
       imageConfig: { aspectRatio: "21:9" },
@@ -856,11 +872,22 @@ test("模型级参考图、尺寸和宽高比限制在本地拒绝", async () =>
       prompt: "unsupported size",
       imageConfig: { imageSize: "4K" },
     },
+    {
+      model: "seedream-5-5",
+      prompt: "unsupported Seedream 5.5 size",
+      imageConfig: { imageSize: "4K" },
+    },
+    {
+      model: "seedream-5-5",
+      prompt: "too many Seedream 5.5 references",
+      referenceImages: [...referenceImages, ...referenceImages, referenceImages[0]],
+    },
   ];
 
   for (const args of cases) {
     const res = await request("tools/call", { name: "generate_image", arguments: args });
     assert.equal(res.result.isError, true, JSON.stringify(args));
+    assert.equal(received.some(({ body }) => body?.prompt === args.prompt), false);
   }
 });
 

@@ -12,9 +12,11 @@ export const MODELS = [
   "gpt-image-2",
   "gpt-image-2.5-flare",
   "gpt-image-2.5-sunburst",
+  "gpt-image-2.6",
   "wan2.7-image-pro",
   "wan2.7-image",
   "seedream-5-0-pro",
+  "seedream-5-5",
 ] as const;
 export type Model = (typeof MODELS)[number];
 
@@ -60,9 +62,9 @@ export interface ReferenceImage {
 }
 
 export interface ImageConfig {
-  /** 分辨率：1K / 2K / 4K（wan2.7-image 不支持 4K；seedream-5-0-pro 仅 1K/2K） */
+  /** 分辨率：1K / 2K / 4K（Wan2.7 Image 与 Seedream 仅支持 1K / 2K） */
   imageSize?: ImageSize;
-  /** 宽高比；GPT-Image-2 可不传由服务端自动选择，GPT-Image-2.5 支持 10 种常用比例 */
+  /** 宽高比；GPT-Image-2.5 和 2.6 支持 10 种常用比例 */
   aspectRatio?: AspectRatio;
   /** 质量档位（透传给服务端） */
   quality?: string;
@@ -70,7 +72,7 @@ export interface ImageConfig {
 
 export interface GenerationRequest {
   provider: Provider;
-  model?: Model;
+  model: Model;
   prompt: string;
   referenceImages?: ReferenceImage[];
   imageConfig?: ImageConfig;
