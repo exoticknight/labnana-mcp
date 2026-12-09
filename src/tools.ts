@@ -129,7 +129,7 @@ const imageConfigSchema = z
   .optional();
 
 const generationFields = {
-  model: z.enum(MODELS, { description: MODEL_DESCRIPTION }).optional(),
+  model: z.enum(MODELS).optional().describe(MODEL_DESCRIPTION),
   prompt: z.string().min(1, "prompt 不能为空"),
   referenceImages: z
     .array(referenceImageSchema)
@@ -151,9 +151,9 @@ function validateModelLimits(args: GenerationLimitArgs, ctx: z.RefinementCtx): v
   const referenceLimit = MODEL_REFERENCE_LIMITS[model];
   if (referenceCount > referenceLimit) {
     ctx.addIssue({
-      code: z.ZodIssueCode.too_big,
+      code: "too_big",
       maximum: referenceLimit,
-      type: "array",
+      origin: "array",
       inclusive: true,
       path: ["referenceImages"],
       message: `${model} 最多支持 ${referenceLimit} 张参考图片`,
@@ -167,7 +167,7 @@ function validateModelLimits(args: GenerationLimitArgs, ctx: z.RefinementCtx): v
       (model === "wan2.7-image-pro" && referenceCount > 0))
   ) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["imageConfig", "imageSize"],
       message: `${model} 在当前请求中不支持 4K`,
     });
@@ -176,15 +176,14 @@ function validateModelLimits(args: GenerationLimitArgs, ctx: z.RefinementCtx): v
   const aspectRatio = args.imageConfig?.aspectRatio;
   if (aspectRatio && !MODEL_ASPECT_RATIOS[model].includes(aspectRatio)) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["imageConfig", "aspectRatio"],
       message: `${model} 不支持宽高比 ${aspectRatio}`,
     });
   }
 }
 
-// MCP SDK 需要最外层保持 ZodObject，才能在 tools/list 中发布完整 JSON Schema。
-// 跨字段约束会把 ZodObject 包装成 ZodEffects，因此单独在工具处理器内执行。
+// 工具声明发布通用 JSON Schema；模型相关的跨字段限制在工具处理器中校验。
 const generationArgsSchema = z.object(generationFields);
 const validatedGenerationArgsSchema = generationArgsSchema.superRefine(validateModelLimits);
 
